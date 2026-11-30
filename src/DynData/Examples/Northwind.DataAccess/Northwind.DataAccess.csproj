@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFrameworks>$(DynDataTargetFrameworks)</TargetFrameworks>
+    <!-- The scaffolded entities use "string?" while Nullable is disabled for this project. -->
+    <NoWarn>$(NoWarn);CS8632</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

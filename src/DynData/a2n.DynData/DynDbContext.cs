@@ -17,7 +17,9 @@ namespace a2n.DynData
         private static readonly ConcurrentDictionary<Type, Dictionary<string, Type>> dicTables;
         private static readonly ConcurrentDictionary<Type, Dictionary<string, Metadata[]>> dicMetadata;
 
-        private static readonly ConcurrentDictionary<Type, PropertyInfo> dicDBSetPropertyInfo = new ConcurrentDictionary<Type, PropertyInfo>();
+        // Keyed by (context type, entity type): the cached property belongs to one context type,
+        // and two contexts may expose the same entity class.
+        private static readonly ConcurrentDictionary<(Type, Type), PropertyInfo> dicDBSetPropertyInfo = new ConcurrentDictionary<(Type, Type), PropertyInfo>();
         private static readonly ConcurrentDictionary<Type, MethodInfo> dicGetDBSetMethods = new ConcurrentDictionary<Type, MethodInfo>();
         private static readonly ConcurrentDictionary<Type, MethodInfo> dicAsQueryableMethods = new ConcurrentDictionary<Type, MethodInfo>();
 
@@ -87,8 +89,10 @@ namespace a2n.DynData
                 }
 
 
-                dicTables.TryAdd(dbCtxtType, tableTypes);
+                // Order matters: readers check dicTables without taking the lock and then read
+                // dicMetadata, so the metadata has to be in place before the tables are published.
                 dicMetadata.TryAdd(dbCtxtType, metadataTypes);
+                dicTables.TryAdd(dbCtxtType, tableTypes);
             }
             OnMetadataPopulated?.Invoke(this, new EventArgs());
         }
@@ -141,11 +145,11 @@ namespace a2n.DynData
             where T : class, new()
         {
             var type = typeof(T);
-            var pi = dicDBSetPropertyInfo.GetOrAdd(type, (x) =>
+            var pi = dicDBSetPropertyInfo.GetOrAdd((this.GetType(), type), (x) =>
             {
-                return this.GetType().GetProperties().Where(t => t.PropertyType.IsGenericType)
+                return x.Item1.GetProperties().Where(t => t.PropertyType.IsGenericType)
                     .Select(t => new { pi = t, args = t.PropertyType.GetGenericArguments() })
-                    .Where(t => t.args[0] == x)
+                    .Where(t => t.args[0] == x.Item2)
                     .Select(t => t.pi).FirstOrDefault();
             });
             if (pi == null)
