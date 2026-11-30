@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- Settings shared by every project in this folder. -->
+  <PropertyGroup>
+    <!-- Target frameworks for the library and the multi-targeted examples.
+         Add or drop a framework here, then add or drop the matching block in Directory.Packages.props. -->
+    <DynDataTargetFrameworks>net8.0;net9.0;net10.0</DynDataTargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Copyright>Anwar Minarso @ 2021-2026</Copyright>
+  </PropertyGroup>
+
+</Project>

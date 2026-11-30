@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- Provider switches. They live here (not in Directory.Build.props) because this file is
+       imported after the project body, so $(TargetFramework) is known for every project.
+
+       DISABLE_MYSQL / DISABLE_POSTGRESQL remove the provider package reference and the
+       matching #if blocks in the code. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <!-- Pomelo.EntityFrameworkCore.MySql has no release for EF Core 10 yet. -->
+    <DefineConstants>$(DefineConstants);DISABLE_MYSQL</DefineConstants>
+  </PropertyGroup>
+
+</Project>
