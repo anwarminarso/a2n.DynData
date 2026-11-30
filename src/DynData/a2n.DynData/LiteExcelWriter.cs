@@ -456,7 +456,7 @@ namespace a2n.DynData
             Render(query, typeof(T), metadataArr,  strm);
         }
 
-        public void Render<dynamic>(IQueryable<dynamic> query, Type valueType, Metadata[] metadataArr, Stream strm)
+        public void Render<TItem>(IQueryable<TItem> query, Type valueType, Metadata[] metadataArr, Stream strm)
         {
             this.metadataArr = metadataArr;
             string title = valueType.Name.ToHumanReadable();

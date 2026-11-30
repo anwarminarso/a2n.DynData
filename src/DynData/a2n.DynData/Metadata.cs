@@ -152,7 +152,7 @@ namespace a2n.DynData
                 PrincipalFieldName = pr.Name;
                 PrincipalName = pr.DeclaringType.DisplayName();
                 PrincipalLabel = PrincipalName.ToHumanReadable();
-                var piLabel = pr.DeclaringEntityType.GetProperties().Where(t => t.ClrType == typeof(string)).FirstOrDefault();
+                var piLabel = ((Microsoft.EntityFrameworkCore.Metadata.IEntityType)pr.DeclaringType).GetProperties().Where(t => t.ClrType == typeof(string)).FirstOrDefault();
                 if (piLabel != null)
                     PrincipalDisplayFieldName = piLabel.Name;
                 else
