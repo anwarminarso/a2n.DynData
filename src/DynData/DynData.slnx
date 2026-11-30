@@ -6,7 +6,6 @@
     <File Path="a2n Javascripts/a2n-DynData.js" />
     <File Path="a2n Javascripts/a2n.js" />
   </Folder>
-  <Folder Name="/20 Templates/" />
   <Folder Name="/30 Examples/" />
   <Folder Name="/30 Examples/01 SQLite - Northwind/">
     <Project Path="Examples/Northwind.DataAccess/Northwind.DataAccess.csproj" />

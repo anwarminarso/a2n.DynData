@@ -50,16 +50,6 @@ namespace a2n.DynData
             services.TryAddSingleton<RegisteredAPIAuth>();
             services.AddSingleton<TTemplate>();
             services.AddScoped(typeof(TAPIAuth));
-            //services.TryAddSingleton(p =>
-            //{
-            //    var registerAPIAuth = p.GetService<RegisteredAPIAuth>();
-            //    if (registerAPIAuth == null)
-            //    {
-            //        registerAPIAuth = p.GetService<RegisteredAPIAuth>();
-            //    }
-            //    registerAPIAuth!.Register<TAPIAuth, TDbContext>(ControllerName);
-            //    return registerAPIAuth!;
-            //});
             services.AddControllers(o =>
             {
                 o.Conventions.Add(new DynDataRouteConvention<TDbContext, TTemplate, TAPIAuth>(ControllerName));
