@@ -24,4 +24,10 @@
     <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Condition="!$(DefineConstants.Contains('DISABLE_MYSQL'))" />
   </ItemGroup>
 
+  <!-- Security pins for vulnerable transitive dependencies. See Directory.Packages.props. -->
+  <ItemGroup>
+    <PackageReference Include="MySqlConnector" Condition="!$(DefineConstants.Contains('DISABLE_MYSQL'))" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Condition="'$(TargetFramework)' == 'net10.0'" />
+  </ItemGroup>
+
 </Project>
