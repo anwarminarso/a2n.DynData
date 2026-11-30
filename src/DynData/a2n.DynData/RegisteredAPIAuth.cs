@@ -21,10 +21,6 @@ namespace a2n.DynData
             var tApiAuth = typeof(TAPIAuth);
             var tDynDbContext = typeof(TDynDbContext);
             var tTemplate = typeof(TTemplate);
-            //if (!dicRegistered.ContainsKey(tApiAuth))
-            //    dicRegistered.Add(tApiAuth, new List<Type>());
-            //if (!dicRegistered[tApiAuth].Contains(tDynDbContext))
-            //    dicRegistered[tApiAuth].Add(tDynDbContext);
             if (!dicRegisteredSchemaName.ContainsKey(schemaName))
                 dicRegisteredSchemaName.Add(schemaName, new Tuple<Type, Type, Type>(tApiAuth, tDynDbContext, tTemplate));
         }
@@ -49,19 +45,5 @@ namespace a2n.DynData
                 }
             }
         }
-        //public void GetDynDbContexts(IDynDataAPIAuth apiAuth, Action<DynDbContext[]> action)
-        //{
-        //    using (var scope = factory.CreateScope())
-        //    {
-        //        var apiAuthType = apiAuth.GetType();
-        //        var dbLst = new List<DynDbContext>();
-        //        foreach (var item in dicRegistered[apiAuthType])
-        //        {
-        //            var db = scope.ServiceProvider.GetService(item);
-        //            dbLst.Add((DynDbContext)db!);
-        //        }
-        //        action(dbLst.ToArray());
-        //    }
-        //}
     }
 }

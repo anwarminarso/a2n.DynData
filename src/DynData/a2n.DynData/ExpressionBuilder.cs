@@ -326,18 +326,6 @@ namespace a2n.DynData
 
         public string CompareFieldValue { get; set; }
 
-        //private object _CompareFieldObject;
-        //public object CompareFieldObject
-        //{
-        //    get
-        //    {
-        //        if (_CompareFieldObject == null)
-        //            _CompareFieldObject = ConvertToObjectValue();
-        //        return _CompareFieldObject;
-        //    }
-        //    set { _CompareFieldObject = value; }
-        //}
-        //private object _CompareFieldObject;
         public object CompareFieldObject { get; set; }
         internal object ConvertToObjectValue()
         {

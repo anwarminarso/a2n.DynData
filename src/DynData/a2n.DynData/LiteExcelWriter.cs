@@ -494,20 +494,6 @@ namespace a2n.DynData
                             else
                                 sw.Write(dicExcelStrings[key]);
                         }
-                        //if (key == "xl/worksheets/sheet1.xml")
-                        //{
-                        //    using (var xw = XmlWriter.Create(entryStream))
-                        //    {
-                        //        doc.WriteTo(xw);
-                        //    }
-                        //}
-                        //else
-                        //{
-                        //    using (var sw = new StreamWriter(entryStream))
-                        //    {
-                        //        sw.Write(dicExcelStrings[key]);
-                        //    }
-                        //}
                     }
                 }
             }

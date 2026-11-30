@@ -311,27 +311,6 @@ namespace a2n.DynData
             }
             else
                 results = new Metadata[0];
-            //if (results != null && results.Length > 0)
-            //{
-            //    List<Metadata> resultLst = new List<Metadata>();
-            //    foreach (var item in results)
-            //    {
-            //        if (item.CustomAttributes != null)
-            //        {
-            //            Type t = item.CustomAttributes.GetType();
-            //            var hiddenProp = t.GetProperties().Where(t => t.Name == "Hidden").SingleOrDefault();
-            //            if (hiddenProp != null)
-            //            {
-            //                var obj = hiddenProp.GetValue(item);
-            //                if (obj != null && Boolean.TryParse(obj.ToString(), out bool hidden)) continue;
-            //                continue;
-            //            }
-
-            //        }
-            //        resultLst.Add(item);
-            //    }
-            //    results = resultLst.ToArray();
-            //}
 
             return new MetadataInfo()
             {
@@ -761,12 +740,6 @@ namespace a2n.DynData
             var controllerName = this.ControllerContext.ActionDescriptor.ControllerName;
             if (auth != null && !auth.IsAllowed(this.HttpContext, controllerName, db, methodName, viewName))
             {
-                //if (string.IsNullOrEmpty(viewName))
-                //    throw new UnauthorizedAccessException(string.Format("User: {0}, not authorize to access method {1}",
-                //        this.HttpContext.User.Identity.Name, methodName.ToString()));
-                //else
-                //    throw new UnauthorizedAccessException(string.Format("User: {0}, not authorize to access method {1}, viewName: {2}",
-                //        this.HttpContext.User.Identity.Name, methodName.ToString(), viewName));
                 return false;
             }
             return true;
