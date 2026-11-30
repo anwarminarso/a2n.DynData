@@ -1,0 +1,52 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  SOLUTION: src/DynData/DynData.slnx
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The .NET 10 SDK builds every target framework in the solution (net8.0, net9.0, net10.0).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore "$SOLUTION"
+
+      - name: Build
+        run: dotnet build "$SOLUTION" --no-restore --configuration Release
+
+      # Report-only for now: the step lists packages with known vulnerabilities in the job
+      # summary and raises a warning, but does not fail the build.
+      # To make it blocking, replace the "::warning::" line with "exit 1".
+      - name: Check for vulnerable packages
+        run: |
+          dotnet list "$SOLUTION" package --vulnerable --include-transitive | tee vulnerable.txt
+          {
+            echo '### Vulnerable packages'
+            echo '```'
+            cat vulnerable.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -q 'has the following vulnerable packages' vulnerable.txt; then
+            echo "::warning::Packages with known vulnerabilities were found. See the job summary."
+          fi

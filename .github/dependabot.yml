@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # NuGet versions live in src/DynData/Directory.Packages.props.
+  # Each target framework stays on its own major version (EF Core 8 for net8.0, and so on),
+  # so major version bumps are ignored here and done by hand when a new .NET version is added.
+  - package-ecosystem: nuget
+    directory: /src/DynData
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      nuget:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
