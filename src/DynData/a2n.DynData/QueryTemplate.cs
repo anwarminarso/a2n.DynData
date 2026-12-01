@@ -175,15 +175,15 @@ namespace a2n.DynData
             {
                 var qry = GetQuery(db, provider, QueryName);
                 var viewType = GetValueType(db, provider, QueryName);
-                if (rules != null && rules.Length > 0)
-                {
-                    foreach (var rule in rules)
-                        rule.ValidatePropertyType(viewType);
-                    var whereExp = ExpressionBuilder.Build(viewType, rules);
-                    return qry.Where(whereExp, viewType);
-                }
-                else
+                // A single null rule is what "params" produces when a caller passes one null
+                // rule (dropdown without a search text). Same check as DynDbContext.Query.
+                if (rules == null || rules.Length == 0 || (rules.Length == 1 && rules[0] == null))
                     return qry;
+
+                foreach (var rule in rules)
+                    rule.ValidatePropertyType(viewType);
+                var whereExp = ExpressionBuilder.Build(viewType, rules);
+                return qry.Where(whereExp, viewType);
             }
             else
                 return null;
