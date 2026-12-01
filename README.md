@@ -152,15 +152,17 @@ Once registered, the following endpoints are automatically available for every e
 | `403` | The request is authenticated, but your `IDynDataAPIAuth` implementation returned `false` |
 | `404` | `{entity}` is not a `DbSet` of the context and not a registered query template |
 
-#### Page size limit
+#### Page size limit (optional)
 
-`list`, `dropdown` and `datatable` return at most 1000 rows per request. A larger `pageSize` / `length`, and the DataTables "all rows" value `length = -1`, are reduced to that limit. Exports are not limited.
+By default there is no limit: `list`, `dropdown` and `datatable` return as many rows as the request asks for, including the DataTables "all rows" value `length = -1`.
 
-Change the limit in `Program.cs`:
+To cap the number of rows per request, set `MaxPageSize` in `Program.cs`:
 
 ```csharp
-builder.Services.Configure<DynDataOptions>(o => o.MaxPageSize = 200);   // 0 = no limit
+builder.Services.Configure<DynDataOptions>(o => o.MaxPageSize = 1000);
 ```
+
+A larger `pageSize` / `length`, and `length = -1`, are then reduced to that value. Exports are never limited.
 
 ### Database Providers
 

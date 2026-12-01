@@ -9,15 +9,14 @@ namespace a2n.DynData
     /// </summary>
     public class DynDataOptions
     {
-        public const int DefaultMaxPageSize = 1000;
-
         /// <summary>
         /// Largest number of rows a single <c>list</c>, <c>dropdown</c> or <c>datatable</c>
         /// request may return. Larger requests, and the DataTables "all rows" request
         /// (<c>length = -1</c>), are reduced to this value. Exports are not affected.
-        /// Set to 0 or less to remove the limit.
+        /// The default is 0, which means no limit: requests behave as in earlier versions
+        /// until an application opts in by setting a value.
         /// </summary>
-        public int MaxPageSize { get; set; } = DefaultMaxPageSize;
+        public int MaxPageSize { get; set; } = 0;
     }
 
     internal static class DynDataRequestGuard
@@ -25,7 +24,7 @@ namespace a2n.DynData
         private static int GetMaxPageSize(IServiceProvider provider)
         {
             var options = provider?.GetService<IOptions<DynDataOptions>>()?.Value;
-            return options != null ? options.MaxPageSize : DynDataOptions.DefaultMaxPageSize;
+            return options != null ? options.MaxPageSize : 0;
         }
 
         public static int ClampPageSize(IServiceProvider provider, int pageSize)
