@@ -319,6 +319,8 @@ namespace a2n.DynData
         public object[] Create(string tableName, JToken value)
         {
             var valueType = GetTableType(tableName);
+            if (valueType == null)
+                throw new Exception($"Table {tableName} not found");
             if (value.Type == JTokenType.Array)
             {
                 var dataArr = value.ToObject(valueType.MakeArrayType()) as object[];
@@ -340,6 +342,8 @@ namespace a2n.DynData
         public object[] Create(string tableName, JObject value)
         {
             var valueType = GetTableType(tableName);
+            if (valueType == null)
+                throw new Exception($"Table {tableName} not found");
             var data = value.ToObject(valueType);
             if (Handler != null && !Handler.OnBeforeCreate(this, valueType, data))
                 return null;

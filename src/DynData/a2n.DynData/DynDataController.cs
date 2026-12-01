@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Logging;
 using System.Linq;
 using System.Threading.Tasks;
@@ -20,7 +21,7 @@ namespace a2n.DynData
     [Authorize]
     //[EnableCors("DynData")]
     [Route("/dyndata/[controller]")]
-    public class DynDataController<TDbContext> : ControllerBase
+    public class DynDataController<TDbContext> : ControllerBase, IActionFilter
         where TDbContext : DynDbContext, new()
     {
         private readonly ILogger<DynDataController<TDbContext>> logger;
@@ -33,11 +34,19 @@ namespace a2n.DynData
             this.provider = provider;
         }
 
-        private IActionResult ValidateViewName(string viewName)
+        private bool HasView(string viewName)
         {
-            if (!DynDbContext.IsValidViewName(viewName))
-                return BadRequest("Invalid view name.");
-            return null;
+            return !string.IsNullOrEmpty(viewName) && db.GetTableType(viewName) != null;
+        }
+
+        // Unknown view names are answered with 404 before the action runs.
+        void IActionFilter.OnActionExecuting(ActionExecutingContext context)
+        {
+            if (context.RouteData.Values.TryGetValue("viewName", out var viewName) && !HasView(viewName as string))
+                context.Result = NotFound();
+        }
+        void IActionFilter.OnActionExecuted(ActionExecutedContext context)
+        {
         }
 
         [Route("viewNames")]
@@ -65,6 +74,7 @@ namespace a2n.DynData
             }
             if (qry != null)
             {
+                DynDataRequestGuard.ClampLength(provider, req);
                 var page = await req.ToPagingResultAsync(qry, valueType, metaArr);
                 var resp = new DataTableJSResponse(req, page);
                 return resp;
@@ -126,7 +136,7 @@ namespace a2n.DynData
                     var asc = req.ascending.HasValue ? req.ascending.Value : true;
                     qry = qry.OrderBy(req.orderBy, asc);
                 }
-                return await qry.ToPagingResultAsync(req.pageSize, req.pageIndex);
+                return await qry.ToPagingResultAsync(DynDataRequestGuard.ClampPageSize(provider, req.pageSize), req.pageIndex);
             }
             else
                 return new PagingResult<dynamic>();
@@ -196,7 +206,7 @@ namespace a2n.DynData
             if (qry != null)
             {
                 //return qry.Select(valueType, keyField, labelField).ToPagingResult(pageSize, pageIndex);
-                return await qry.ToPagingResultAsync(pageSize, pageIndex);
+                return await qry.ToPagingResultAsync(DynDataRequestGuard.ClampPageSize(provider, pageSize), pageIndex);
             }
             else
                 return new PagingResult<dynamic>();
@@ -334,7 +344,7 @@ namespace a2n.DynData
     [Authorize]
     //[EnableCors("DynData")]
     [Route("/dyndata/[controller]")]
-    public class DynDataController<TDbContext, TTemplate> : ControllerBase
+    public class DynDataController<TDbContext, TTemplate> : ControllerBase, IActionFilter
         where TDbContext : DynDbContext, new()
         where TTemplate : QueryTemplate<TDbContext>
     {
@@ -350,11 +360,19 @@ namespace a2n.DynData
             this.provider = provider;
         }
 
-        private IActionResult ValidateViewName(string viewName)
+        private bool HasView(string viewName)
         {
-            if (!DynDbContext.IsValidViewName(viewName))
-                return BadRequest("Invalid view name.");
-            return null;
+            return !string.IsNullOrEmpty(viewName) && (qryTpl.HasQueryName(viewName) || db.GetTableType(viewName) != null);
+        }
+
+        // Unknown view names are answered with 404 before the action runs.
+        void IActionFilter.OnActionExecuting(ActionExecutingContext context)
+        {
+            if (context.RouteData.Values.TryGetValue("viewName", out var viewName) && !HasView(viewName as string))
+                context.Result = NotFound();
+        }
+        void IActionFilter.OnActionExecuted(ActionExecutedContext context)
+        {
         }
 
         [Route("viewNames")]
@@ -391,6 +409,7 @@ namespace a2n.DynData
             }
             if (qry != null)
             {
+                DynDataRequestGuard.ClampLength(provider, req);
                 var page = await req.ToPagingResultAsync(qry, valueType, metaArr);
                 var resp = new DataTableJSResponse(req, page);
                 return resp;
@@ -465,7 +484,7 @@ namespace a2n.DynData
                     var asc = req.ascending.HasValue ? req.ascending.Value : true;
                     qry = qry.OrderBy(req.orderBy, asc);
                 }
-                return await qry.ToPagingResultAsync(req.pageSize, req.pageIndex);
+                return await qry.ToPagingResultAsync(DynDataRequestGuard.ClampPageSize(provider, req.pageSize), req.pageIndex);
             }
             else
                 return new PagingResult<dynamic>();
@@ -552,7 +571,7 @@ namespace a2n.DynData
             if (qry != null)
             {
                 //return qry.Select(valueType, keyField, labelField).ToPagingResult(pageSize, pageIndex);
-                return await qry.ToPagingResultAsync(pageSize, pageIndex);
+                return await qry.ToPagingResultAsync(DynDataRequestGuard.ClampPageSize(provider, pageSize), pageIndex);
             }
             else
                 return new PagingResult<dynamic>();
@@ -745,11 +764,13 @@ namespace a2n.DynData
             return true;
         }
 
-        private IActionResult ValidateViewName(string viewName)
+        private bool HasView(string viewName)
         {
-            if (!DynDbContext.IsValidViewName(viewName))
-                return BadRequest("Invalid view name.");
-            return null;
+            return !string.IsNullOrEmpty(viewName) && (qryTpl.HasQueryName(viewName) || db.GetTableType(viewName) != null);
+        }
+        private IActionResult Forbidden()
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
         }
 
         [Route("viewNames")]
@@ -757,10 +778,11 @@ namespace a2n.DynData
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(string[]))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public virtual IActionResult GetAllViewNames()
         {
             if (!IsAllowed(DynDataAPIMethod.ViewNames, null))
-                return new UnauthorizedResult();
+                return Forbidden();
 
             var tableNames = db.GetAllTableViewNames();
             var tplNames = qryTpl.GetQueryTemplateNames();
@@ -771,10 +793,14 @@ namespace a2n.DynData
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(DataTableJSResponse))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public virtual async Task<IActionResult> GetDataTable(string viewName, [FromForm] DataTableJSRequest req)
         {
             if (!IsAllowed(DynDataAPIMethod.DataTable, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
             IQueryable<dynamic> qry = null;
             Type valueType = null;
             Metadata[] metaArr = null;
@@ -796,6 +822,7 @@ namespace a2n.DynData
             if (qry != null)
             {
                 auth.ApplyRequest(this.HttpContext, db, viewName, req);
+                DynDataRequestGuard.ClampLength(provider, req);
                 var page = await req.ToPagingResultAsync(qry, valueType, metaArr);
                 var resp = new DataTableJSResponse(req, page);
                 return Ok(resp);
@@ -811,10 +838,13 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(FileContentResult))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public virtual IActionResult ExportDataTable(string viewName, [FromForm] DataTableJSExportRequest req)
         {
             if (!IsAllowed(DynDataAPIMethod.DataTableExport, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
             string format = string.Empty;
             if (string.IsNullOrEmpty(req.format))
                 format = "csv";
@@ -864,10 +894,14 @@ namespace a2n.DynData
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagingResult<dynamic>))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public virtual async Task<IActionResult> GetList(string viewName, PagingRequest req)
         {
             if (!IsAllowed(DynDataAPIMethod.List, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
             IQueryable<dynamic> qry = null;
             if (qryTpl.HasQueryName(viewName))
                 qry = qryTpl.GetQuery(db, provider, viewName, req.rules);
@@ -880,7 +914,7 @@ namespace a2n.DynData
                     var asc = req.ascending.HasValue ? req.ascending.Value : true;
                     qry = qry.OrderBy(req.orderBy, asc);
                 }
-                return Ok(await qry.ToPagingResultAsync(req.pageSize, req.pageIndex));
+                return Ok(await qry.ToPagingResultAsync(DynDataRequestGuard.ClampPageSize(provider, req.pageSize), req.pageIndex));
             }
             else
                 return Ok(new PagingResult<dynamic>());
@@ -892,10 +926,13 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(FileContentResult))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public virtual IActionResult Export(string viewName, ExportRequest req)
         {
             if (!IsAllowed(DynDataAPIMethod.Export, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
             string format = string.Empty;
             if (string.IsNullOrEmpty(req.format))
                 format = "csv";
@@ -948,10 +985,14 @@ namespace a2n.DynData
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagingResult<dynamic>))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public virtual async Task<IActionResult> GetDropDown(string viewName, string keyField, string labelField, string search, int pageIndex, int pageSize)
         {
             if (!IsAllowed(DynDataAPIMethod.DropDown, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
 
             IQueryable<dynamic> qry = null;
             Type valueType = null;
@@ -979,7 +1020,7 @@ namespace a2n.DynData
             if (qry != null)
             {
                 //return qry.Select(valueType, keyField, labelField).ToPagingResult(pageSize, pageIndex);
-                return Ok(await qry.ToPagingResultAsync(pageSize, pageIndex));
+                return Ok(await qry.ToPagingResultAsync(DynDataRequestGuard.ClampPageSize(provider, pageSize), pageIndex));
             }
             else
                 return Ok(new PagingResult<dynamic>());
@@ -990,10 +1031,14 @@ namespace a2n.DynData
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(object))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public virtual IActionResult ReadRecord(string viewName, JToken data)
         {
             if (!IsAllowed(DynDataAPIMethod.Read, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
 
             if (data == null)
                 return NotFound();
@@ -1020,10 +1065,14 @@ namespace a2n.DynData
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(object[]))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public virtual IActionResult CreateRecord(string viewName, JToken value)
         {
             if (!IsAllowed(DynDataAPIMethod.Create, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
 
             try
             {
@@ -1043,10 +1092,13 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(object[]))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public virtual IActionResult UpdateRecord(string viewName, JToken value)
         {
             if (!IsAllowed(DynDataAPIMethod.Update, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
 
             try
             {
@@ -1065,10 +1117,14 @@ namespace a2n.DynData
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(object[]))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public virtual IActionResult DeleteRecord(string viewName, JToken value)
         {
             if (!IsAllowed(DynDataAPIMethod.Delete, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
 
             try
             {
@@ -1088,10 +1144,14 @@ namespace a2n.DynData
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(MetadataInfo))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public virtual IActionResult GetMetadata(string viewName)
         {
             if (!IsAllowed(DynDataAPIMethod.Metadata, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
 
             Metadata[] results = new Metadata[0];
             string crudTableName = null;
@@ -1127,10 +1187,14 @@ namespace a2n.DynData
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(MetadataInfo))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public virtual IActionResult GetMetadataQB(string viewName)
         {
             if (!IsAllowed(DynDataAPIMethod.MetadataQB, viewName))
-                return new UnauthorizedResult();
+                return Forbidden();
+            if (!HasView(viewName))
+                return NotFound();
 
             Type tableType = null;
             Metadata[] results = new Metadata[0];

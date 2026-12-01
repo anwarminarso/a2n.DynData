@@ -144,6 +144,26 @@ Once registered, the following endpoints are automatically available for every e
 | `/dyndata/{controller}/{entity}/metadata` | GET/POST | Entity metadata (field names, types, keys) |
 | `/dyndata/{controller}/{entity}/metadataQB` | GET/POST | Metadata with jQuery QueryBuilder filter options |
 
+#### Status codes
+
+| Status | When |
+|--------|------|
+| `401` | The request is not authenticated |
+| `403` | The request is authenticated, but your `IDynDataAPIAuth` implementation returned `false` |
+| `404` | `{entity}` is not a `DbSet` of the context and not a registered query template |
+
+#### Page size limit (optional)
+
+By default there is no limit: `list`, `dropdown` and `datatable` return as many rows as the request asks for, including the DataTables "all rows" value `length = -1`.
+
+To cap the number of rows per request, set `MaxPageSize` in `Program.cs`:
+
+```csharp
+builder.Services.Configure<DynDataOptions>(o => o.MaxPageSize = 1000);
+```
+
+A larger `pageSize` / `length`, and `length = -1`, are then reduced to that value. Exports are never limited.
+
 ### Database Providers
 
 DynData supports multiple database providers through the `DatabaseServer` configuration:
