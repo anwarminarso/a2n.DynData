@@ -386,6 +386,18 @@ A more comprehensive example using the AdventureWorks database. Demonstrates eve
 
 ---
 
+## Tests
+
+[`src/DynData/Tests/a2n.DynData.Tests/`](src/DynData/Tests/a2n.DynData.Tests/) holds the contract tests of the HTTP API. They start the three controller variants in memory on a small SQLite database and pin down what the endpoints return: paging, filters, ordering, CRUD, metadata, exports and status codes.
+
+```bash
+dotnet test src/DynData/Tests/a2n.DynData.Tests
+```
+
+The tests run for every target framework of the library (add `-f net10.0` to run only one) and on every pull request. A failing contract test means the change alters what existing callers receive.
+
+---
+
 ## Architecture Overview
 
 ```

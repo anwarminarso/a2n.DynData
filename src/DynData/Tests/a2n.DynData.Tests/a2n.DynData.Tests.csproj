@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Contract tests for the HTTP API. They run against every target framework of the library,
+       so a .NET / EF Core bump that changes what the API returns fails here. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(DynDataTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>a2n.DynData.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\a2n.DynData\a2n.DynData.csproj" />
+  </ItemGroup>
+
+</Project>
