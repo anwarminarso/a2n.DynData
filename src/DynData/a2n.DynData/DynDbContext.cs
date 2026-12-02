@@ -299,11 +299,40 @@ namespace a2n.DynData
             if (jKey.Properties().Count() == 0)
                 return null;
 
+            return this.Find(tableType, GetKeyValues(tableType, jKey));
+        }
+
+        /// <summary>Asynchronous version of <see cref="FindByKey(string, JObject)"/>.</summary>
+        public Task<object> FindByKeyAsync(string tableName, JObject jKey, CancellationToken cancellationToken = default)
+        {
+            if (jKey == null)
+                throw new ArgumentNullException(nameof(jKey));
+            if (jKey.Properties().Count() == 0)
+                return Task.FromResult<object>(null);
+            var tableType = this.GetTableType(tableName);
+            if (tableType == null)
+                throw new Exception("Table not found");
+            return FindByKeyAsync(tableType, jKey, cancellationToken);
+        }
+        /// <summary>Asynchronous version of <see cref="FindByKey(Type, JObject)"/>.</summary>
+        public async Task<object> FindByKeyAsync(Type tableType, JObject jKey, CancellationToken cancellationToken = default)
+        {
+            if (tableType == null)
+                throw new ArgumentNullException(nameof(tableType));
+            if (jKey == null)
+                throw new ArgumentNullException(nameof(jKey));
+            if (jKey.Properties().Count() == 0)
+                return null;
+
+            return await this.FindAsync(tableType, GetKeyValues(tableType, jKey), cancellationToken);
+        }
+
+        // The primary key values of jKey, in the order of the key properties.
+        private object[] GetKeyValues(Type tableType, JObject jKey)
+        {
             PropertyInfo[] pkPropArr = null;
             pkPropArr = this.GetMetadata(tableType.Name).Where(t => t.IsPrimaryKey).Select(t => t.PropertyInfo).ToArray();
-            var pkValues = pkPropArr.Where(t => jKey.ContainsKey(t.Name)).Select(t => jKey[t.Name].ToObject(t.PropertyType)).ToArray();
-
-            return this.Find(tableType, pkValues);
+            return pkPropArr.Where(t => jKey.ContainsKey(t.Name)).Select(t => jKey[t.Name].ToObject(t.PropertyType)).ToArray();
         }
 
         public object[] Create(string tableName, string jsonValue)
@@ -367,45 +396,76 @@ namespace a2n.DynData
             var valueType = GetTableType(tableName);
             if (valueType == null)
                 throw new Exception($"Table {tableName} not found");
-            object[] dataArr = null;
             var metaArr = GetMetadata(tableName);
-            var metaPKArr = metaArr.Where(t => t.IsPrimaryKey).ToArray();
-            JObject[] jobjArr = null;
+            var jobjArr = ToUpdateRows(valueType, value);
+            for (int i = 0; i < jobjArr.Length; i++)
+            {
+                var jObj = jobjArr[i];
+                var oldData = FindByKey(valueType, jObj);
+                if (ApplyUpdate(valueType, metaArr, oldData, jObj))
+                    result.Add(oldData);
+            }
+            return result.ToArray();
+        }
+        /// <summary>
+        /// Asynchronous version of <see cref="Update(string, JToken)"/>. Like that method it only
+        /// changes the tracked entities: call SaveChangesAsync afterwards.
+        /// </summary>
+        public async Task<object[]> UpdateAsync(string tableName, JToken value, CancellationToken cancellationToken = default)
+        {
+            List<object> result = new List<object>();
+            var valueType = GetTableType(tableName);
+            if (valueType == null)
+                throw new Exception($"Table {tableName} not found");
+            var metaArr = GetMetadata(tableName);
+            var jobjArr = ToUpdateRows(valueType, value);
+            for (int i = 0; i < jobjArr.Length; i++)
+            {
+                var jObj = jobjArr[i];
+                var oldData = await FindByKeyAsync(valueType, jObj, cancellationToken);
+                if (ApplyUpdate(valueType, metaArr, oldData, jObj))
+                    result.Add(oldData);
+            }
+            return result.ToArray();
+        }
+
+        // One JObject per row of an update payload (an object or an array of objects).
+        // The payload is also converted to the entity type, so one that does not fit is rejected.
+        private static JObject[] ToUpdateRows(Type valueType, JToken value)
+        {
             if (value.Type == JTokenType.Array)
             {
-                dataArr = value.ToObject(valueType.MakeArrayType()) as object[];
-                jobjArr = (value as JArray).Select(t => t as JObject).ToArray();
+                value.ToObject(valueType.MakeArrayType());
+                return (value as JArray).Select(t => t as JObject).ToArray();
             }
             else
             {
-                var data = value.ToObject(valueType);
-                dataArr = new object[] { data };
-                jobjArr = new JObject[] { value as JObject };
+                value.ToObject(valueType);
+                return new JObject[] { value as JObject };
             }
-            for (int i = 0; i < dataArr.Length; i++)
+        }
+
+        // Copies the fields present in jObj to the entity. Returns false when the event handler
+        // cancelled the update of this row.
+        private bool ApplyUpdate(Type valueType, Metadata[] metaArr, object oldData, JObject jObj)
+        {
+            if (oldData == null)
+                throw new Exception($"Data {jObj.ToString()} not found");
+
+            if (Handler != null && !Handler.OnBeforeUpdate(this, valueType, oldData, jObj))
+                return false;
+
+            var modifiedPropArr = metaArr.Where(t => !t.IsPrimaryKey && jObj.ContainsKey(t.FieldName)).Select(t => t.PropertyInfo).ToArray();
+            foreach (var modifiedProp in modifiedPropArr)
             {
-                var data = dataArr[i];
-                var jObj = jobjArr[i];
-                var oldData = FindByKey(valueType, jObj);
-                if (oldData == null)
-                    throw new Exception($"Data {jObj.ToString()} not found");
-
-                if (Handler != null && !Handler.OnBeforeUpdate(this, valueType, oldData, jObj))
-                    continue;
-
-                var modifiedPropArr = metaArr.Where(t => !t.IsPrimaryKey && jObj.ContainsKey(t.FieldName)).Select(t => t.PropertyInfo).ToArray();
-                foreach (var modifiedProp in modifiedPropArr)
-                {
-                    object newValue = jObj[modifiedProp.Name];
-                    if (newValue != null)
-                        modifiedProp.SetValue(oldData, jObj[modifiedProp.Name].ToObject(modifiedProp.PropertyType));
-                    else
-                        modifiedProp.SetValue(oldData, null);
-                }
-                Handler?.OnAfterUpdate(this, valueType, oldData);
-                result.Add(oldData);
+                object newValue = jObj[modifiedProp.Name];
+                if (newValue != null)
+                    modifiedProp.SetValue(oldData, jObj[modifiedProp.Name].ToObject(modifiedProp.PropertyType));
+                else
+                    modifiedProp.SetValue(oldData, null);
             }
-            return result.ToArray();
+            Handler?.OnAfterUpdate(this, valueType, oldData);
+            return true;
         }
         public object Update(string tableName, JObject value)
         {
@@ -449,29 +509,58 @@ namespace a2n.DynData
             var valueType = GetTableType(tableName);
             if (valueType == null)
                 throw new Exception($"Table {tableName} not found");
-            JObject[] jobjArr = null;
-            if (jKey.Type == JTokenType.Array)
-            {
-                jobjArr = (jKey as JArray).Select(t => t as JObject).ToArray();
-            }
-            else
-            {
-                jobjArr = new JObject[] { jKey as JObject };
-            }
+            var jobjArr = ToDeleteRows(jKey);
             for (int i = 0; i < jobjArr.Length; i++)
             {
                 var jObj = jobjArr[i];
                 var oldData = FindByKey(valueType, jObj);
-                if (oldData == null)
-                    throw new Exception($"Data {jObj.ToString()} not found");
-
-                if (Handler != null && !Handler.OnBeforeDelete(this, valueType, oldData))
-                    continue;
-
-                Remove(oldData);
-                result.Add(oldData);
+                if (ApplyDelete(valueType, oldData, jObj))
+                    result.Add(oldData);
             }
             return result.ToArray();
+        }
+        /// <summary>
+        /// Asynchronous version of <see cref="Delete(string, JToken)"/>. Like that method it only
+        /// marks the tracked entities as deleted: call SaveChangesAsync afterwards.
+        /// </summary>
+        public async Task<object[]> DeleteAsync(string tableName, JToken jKey, CancellationToken cancellationToken = default)
+        {
+            List<object> result = new List<object>();
+            var valueType = GetTableType(tableName);
+            if (valueType == null)
+                throw new Exception($"Table {tableName} not found");
+            var jobjArr = ToDeleteRows(jKey);
+            for (int i = 0; i < jobjArr.Length; i++)
+            {
+                var jObj = jobjArr[i];
+                var oldData = await FindByKeyAsync(valueType, jObj, cancellationToken);
+                if (ApplyDelete(valueType, oldData, jObj))
+                    result.Add(oldData);
+            }
+            return result.ToArray();
+        }
+
+        // One JObject per row of a delete payload (a key object or an array of key objects).
+        private static JObject[] ToDeleteRows(JToken jKey)
+        {
+            if (jKey.Type == JTokenType.Array)
+                return (jKey as JArray).Select(t => t as JObject).ToArray();
+            else
+                return new JObject[] { jKey as JObject };
+        }
+
+        // Marks the entity as deleted. Returns false when the event handler cancelled the delete
+        // of this row.
+        private bool ApplyDelete(Type valueType, object oldData, JObject jObj)
+        {
+            if (oldData == null)
+                throw new Exception($"Data {jObj.ToString()} not found");
+
+            if (Handler != null && !Handler.OnBeforeDelete(this, valueType, oldData))
+                return false;
+
+            Remove(oldData);
+            return true;
         }
         public object Delete(string tableName, JObject jKey)
         {

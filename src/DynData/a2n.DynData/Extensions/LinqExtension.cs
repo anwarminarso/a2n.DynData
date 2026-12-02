@@ -1188,9 +1188,9 @@ namespace System.Linq
             var expr = Expression.Lambda(propAccess, paramExpr);
             return expr;
         }
-        public static void ExportToCSV(this IQueryable<object> query, Metadata[] metadataArr, StreamWriter writer)
+        // Columns of an export: everything except the fields marked Hidden in CustomAttributes.
+        private static List<Metadata> GetExportColumns(Metadata[] metadataArr)
         {
-            bool firstField = true;
             List<Metadata> metaFilter = new List<Metadata>();
             foreach (var item in metadataArr)
             {
@@ -1210,6 +1210,12 @@ namespace System.Linq
                 }
                 metaFilter.Add(item);
             }
+            return metaFilter;
+        }
+
+        private static void WriteCSVHeader(List<Metadata> metaFilter, TextWriter writer)
+        {
+            bool firstField = true;
             for (int i = 0; i < metaFilter.Count; i++)
             {
                 var meta = metaFilter[i];
@@ -1220,35 +1226,65 @@ namespace System.Linq
                 writer.Write("\"{0}\"", meta.FieldLabel.Replace("\"", "\"\""));
             }
             writer.WriteLine();
+        }
+
+        private static void WriteCSVRow(List<Metadata> metaFilter, object item, TextWriter writer)
+        {
+            bool firstField = true;
+            for (int i = 0; i < metaFilter.Count; i++)
+            {
+                var meta = metaFilter[i];
+                var pi = meta.PropertyInfo;
+                var val = pi.GetValue(item, null);
+                if (firstField)
+                    firstField = false;
+                else
+                    writer.Write(System.Globalization.CultureInfo.CurrentCulture.TextInfo.ListSeparator);
+                if (val == null)
+                    writer.Write("\"\"");
+                else
+                {
+                    var txt = string.Empty;
+                    if (!string.IsNullOrEmpty(meta.DataFormatString))
+                        txt = string.Format(meta.DataFormatString, val);
+                    else
+                        txt = val.ToString();
+                    txt = txt.Replace("\r", string.Empty).Replace("\n", string.Empty).Replace("\"", "\"\"");
+                    writer.Write("\"{0}\"", txt);
+                }
+            }
+            writer.WriteLine();
+        }
+
+        public static void ExportToCSV(this IQueryable<object> query, Metadata[] metadataArr, StreamWriter writer)
+        {
+            var metaFilter = GetExportColumns(metadataArr);
+            WriteCSVHeader(metaFilter, writer);
 
             // this method actually execute IDataReader
             // no need to convert.. thx EF 6
             foreach (var item in query)
+                WriteCSVRow(metaFilter, item, writer);
+        }
+
+        /// <summary>
+        /// Same output as <see cref="ExportToCSV(IQueryable{object}, Metadata[], StreamWriter)"/>, but the
+        /// rows are read asynchronously when the query supports it (EF Core queries do).
+        /// </summary>
+        public static async Task ExportToCSVAsync(this IQueryable<object> query, Metadata[] metadataArr, StreamWriter writer, CancellationToken cancellationToken = default)
+        {
+            var metaFilter = GetExportColumns(metadataArr);
+            WriteCSVHeader(metaFilter, writer);
+
+            if (query is IAsyncEnumerable<object> asyncQuery)
             {
-                firstField = true;
-                for (int i = 0; i < metaFilter.Count; i++)
-                {
-                    var meta = metaFilter[i];
-                    var pi = meta.PropertyInfo;
-                    var val = pi.GetValue(item, null);
-                    if (firstField)
-                        firstField = false;
-                    else
-                        writer.Write(System.Globalization.CultureInfo.CurrentCulture.TextInfo.ListSeparator);
-                    if (val == null)
-                        writer.Write("\"\"");
-                    else
-                    {
-                        var txt = string.Empty;
-                        if (!string.IsNullOrEmpty(meta.DataFormatString))
-                            txt = string.Format(meta.DataFormatString, val);
-                        else
-                            txt = val.ToString();
-                        txt = txt.Replace("\r", string.Empty).Replace("\n", string.Empty).Replace("\"", "\"\"");
-                        writer.Write("\"{0}\"", txt);
-                    }
-                }
-                writer.WriteLine();
+                await foreach (var item in asyncQuery.WithCancellation(cancellationToken))
+                    WriteCSVRow(metaFilter, item, writer);
+            }
+            else
+            {
+                foreach (var item in query)
+                    WriteCSVRow(metaFilter, item, writer);
             }
         }
 
@@ -1297,26 +1333,19 @@ namespace System.Linq
         public static void ExportToExcel(this IQueryable<dynamic> query, Type valueType, Metadata[] metadataArr, Stream strm)
         {
             LiteExcelWriter xlWriter = new LiteExcelWriter();
-            List<Metadata> metaFilter = new List<Metadata>();
-            foreach (var item in metadataArr)
-            {
-                if (item.CustomAttributes != null)
-                {
-                    var obj = item.CustomAttributes;
-                    var propHidden = obj.GetType().GetProperty("Hidden");
-                    if (propHidden != null)
-                    {
-                        var val = propHidden.GetValue(obj);
-                        if (val != null && Boolean.TryParse(val.ToString(), out bool hidden))
-                        {
-                            if (hidden)
-                                continue;
-                        }
-                    }
-                }
-                metaFilter.Add(item);
-            }
+            var metaFilter = GetExportColumns(metadataArr);
             xlWriter.Render(query, valueType, metaFilter.ToArray(), strm);
+        }
+
+        /// <summary>
+        /// Same output as <see cref="ExportToExcel(IQueryable{object}, Type, Metadata[], Stream)"/>, but the
+        /// rows are read asynchronously when the query supports it (EF Core queries do).
+        /// </summary>
+        public static Task ExportToExcelAsync(this IQueryable<dynamic> query, Type valueType, Metadata[] metadataArr, Stream strm, CancellationToken cancellationToken = default)
+        {
+            LiteExcelWriter xlWriter = new LiteExcelWriter();
+            var metaFilter = GetExportColumns(metadataArr);
+            return xlWriter.RenderAsync(query, valueType, metaFilter.ToArray(), strm, cancellationToken);
         }
         public static void ExportToExcel<T>(this IQueryable<T> query, Stream strm)
         {

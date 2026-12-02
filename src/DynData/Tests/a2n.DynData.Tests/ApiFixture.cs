@@ -44,6 +44,12 @@ namespace a2n.DynData.Tests
         {
         }
 
+        /// <summary>The event handler of the DbContext, or null for none.</summary>
+        protected virtual DynDbContextEventHandler CreateHandler()
+        {
+            return null;
+        }
+
         public async Task InitializeAsync()
         {
             dbPath = Path.Combine(Path.GetTempPath(), $"dyndata-tests-{Guid.NewGuid():N}.db");
@@ -56,7 +62,11 @@ namespace a2n.DynData.Tests
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
             builder.Services.AddAuthorization();
             builder.Services.AddControllers().AddNewtonsoftJson(x => x.UseMemberCasing());
-            builder.Services.AddDbContext<TestDbContext>(o => o.UseDynData(setting));
+            var handler = CreateHandler();
+            if (handler != null)
+                builder.Services.AddDbContext<TestDbContext>(o => o.UseDynData(setting, handler));
+            else
+                builder.Services.AddDbContext<TestDbContext>(o => o.UseDynData(setting));
             builder.Services.AddDynDataApi<TestDbContext>(Table);
             builder.Services.AddDynDataApi<TestDbContext, TestTemplate>(Template);
             builder.Services.AddDynDataApi<TestApiAuth, TestDbContext, TestTemplate>(Auth);
@@ -113,6 +123,14 @@ namespace a2n.DynData.Tests
             catch (IOException)
             {
             }
+        }
+
+        /// <summary>A service scope with its own DbContext, for tests that work on the context directly.</summary>
+        public IServiceScope CreateScope(out TestDbContext db)
+        {
+            var scope = app.Services.CreateScope();
+            db = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+            return scope;
         }
 
         /// <summary>Runs an action against the database, outside of the API.</summary>

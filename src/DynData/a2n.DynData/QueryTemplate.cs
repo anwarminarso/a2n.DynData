@@ -143,6 +143,28 @@ namespace a2n.DynData
         }
         public dynamic FindByKey(T db, IServiceProvider provider, string QueryName, JObject jKey)
         {
+            var qry = GetFindByKeyQuery(db, provider, QueryName, jKey);
+            if (qry != null)
+                return qry.FirstOrDefault();
+            else
+                return null;
+        }
+        /// <summary>Asynchronous version of <see cref="FindByKey(T, IServiceProvider, string, JObject)"/>.</summary>
+        public async Task<dynamic> FindByKeyAsync(T db, IServiceProvider provider, string QueryName, JObject jKey, CancellationToken cancellationToken = default)
+        {
+            var qry = GetFindByKeyQuery(db, provider, QueryName, jKey);
+            if (qry == null)
+                return null;
+            // a query that is not served by EF Core cannot be awaited
+            if (qry.Provider is Microsoft.EntityFrameworkCore.Query.IAsyncQueryProvider)
+                return await qry.FirstOrDefaultAsync(cancellationToken);
+            else
+                return qry.FirstOrDefault();
+        }
+
+        // The query filtered by the primary key values of jKey, or null when jKey has none of them.
+        private IQueryable<dynamic> GetFindByKeyQuery(T db, IServiceProvider provider, string QueryName, JObject jKey)
+        {
             ExpressionRule rootRule = new ExpressionRule() { IsBracket = true, LogicalOperator = ExpressionLogicalOperator.And };
             var valueType = this.GetValueType(db, provider, QueryName);
             var metaArr = this.GetMetadata(db, provider, QueryName);
@@ -164,7 +186,7 @@ namespace a2n.DynData
             }
             var whereExp = ExpressionBuilder.Build(valueType, rootRule);
             if (whereExp != null)
-                return qry.Where(whereExp, valueType).FirstOrDefault();
+                return qry.Where(whereExp, valueType);
             else
                 return null;
         }

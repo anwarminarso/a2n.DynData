@@ -34,6 +34,11 @@ namespace a2n.DynData
             this.provider = provider;
         }
 
+        // Cancels reads and exports when the caller disconnects. Deliberately not passed to
+        // SaveChangesAsync: a write that has started completes even when the caller goes away,
+        // as it always did.
+        private CancellationToken RequestAborted => HttpContext?.RequestAborted ?? CancellationToken.None;
+
         private bool HasView(string viewName)
         {
             return !string.IsNullOrEmpty(viewName) && db.GetTableType(viewName) != null;
@@ -87,7 +92,7 @@ namespace a2n.DynData
 
         [Route("{viewName}/datatable/export")]
         [HttpPost]
-        public virtual IActionResult ExportDataTable(string viewName, [FromForm] DataTableJSExportRequest req)
+        public virtual async Task<IActionResult> ExportDataTable(string viewName, [FromForm] DataTableJSExportRequest req)
         {
             string format = string.Empty;
             if (string.IsNullOrEmpty(req.format))
@@ -107,16 +112,14 @@ namespace a2n.DynData
             if (qry != null)
             {
                 qry = req.ToQueryable(qry, valueType, metadataArr);
-                byte[] buffer = null;
-                string fileName = string.Empty;
-                string mimeType = string.Empty;
                 format = format.ToLower();
+                DynDataExportResult file;
                 if (db.Handler != null)
-                    db.Handler.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
+                    file = await db.Handler.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
                 else
-                    DefaultExport.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
-                if (buffer != null)
-                    return File(buffer, mimeType, fileName);
+                    file = await DefaultExport.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
+                if (file != null && file.Buffer != null)
+                    return File(file.Buffer, file.MimeType, file.FileName);
                 else
                     return NotFound();
             }
@@ -144,7 +147,7 @@ namespace a2n.DynData
 
         [Route("{viewName}/export")]
         [HttpPost]
-        public virtual IActionResult Export(string viewName, ExportRequest req)
+        public virtual async Task<IActionResult> Export(string viewName, ExportRequest req)
         {
             string format = string.Empty;
             if (string.IsNullOrEmpty(req.format))
@@ -168,16 +171,14 @@ namespace a2n.DynData
                     var asc = req.ascending.HasValue ? req.ascending.Value : true;
                     qry = qry.OrderBy(req.orderBy, asc);
                 }
-                byte[] buffer = null;
-                string fileName = string.Empty;
-                string mimeType = string.Empty;
                 format = format.ToLower();
+                DynDataExportResult file;
                 if (db.Handler != null)
-                    db.Handler.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
+                    file = await db.Handler.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
                 else
-                    DefaultExport.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
-                if (buffer != null)
-                    return File(buffer, mimeType, fileName);
+                    file = await DefaultExport.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
+                if (file != null && file.Buffer != null)
+                    return File(file.Buffer, file.MimeType, file.FileName);
                 else
                     return NotFound();
             }
@@ -215,7 +216,7 @@ namespace a2n.DynData
 
         [Route("{viewName}/read")]
         [HttpPost]
-        public virtual object ReadRecord(string viewName, JToken data)
+        public virtual async Task<object> ReadRecord(string viewName, JToken data)
         {
             if (data == null)
                 return NotFound();
@@ -226,17 +227,17 @@ namespace a2n.DynData
                 return NotFound();
             if (jObj.Properties().Count() == 0)
                 return NotFound();
-            return db.FindByKey(viewName, jObj);
+            return await db.FindByKeyAsync(viewName, jObj, RequestAborted);
         }
 
         [Route("{viewName}/create")]
         [HttpPost]
-        public virtual object[] CreateRecord(string viewName, JToken value)
+        public virtual async Task<object[]> CreateRecord(string viewName, JToken value)
         {
             try
             {
                 var dataArr = db.Create(viewName, value);
-                db.SaveChanges();
+                await db.SaveChangesAsync();
                 return dataArr;
             }
             catch (Exception ex)
@@ -248,12 +249,12 @@ namespace a2n.DynData
 
         [Route("{viewName}/update")]
         [HttpPost]
-        public virtual object[] UpdateRecord(string viewName, JToken value)
+        public virtual async Task<object[]> UpdateRecord(string viewName, JToken value)
         {
             try
             {
-                var results = db.Update(viewName, value);
-                db.SaveChanges();
+                var results = await db.UpdateAsync(viewName, value);
+                await db.SaveChangesAsync();
                 return results;
             }
             catch (Exception ex)
@@ -265,12 +266,12 @@ namespace a2n.DynData
 
         [Route("{viewName}/delete")]
         [HttpPost]
-        public virtual object[] DeleteRecord(string viewName, JToken value)
+        public virtual async Task<object[]> DeleteRecord(string viewName, JToken value)
         {
             try
             {
-                var results = db.Delete(viewName, value);
-                db.SaveChanges();
+                var results = await db.DeleteAsync(viewName, value);
+                await db.SaveChangesAsync();
                 return results;
             }
             catch (Exception ex)
@@ -360,6 +361,11 @@ namespace a2n.DynData
             this.provider = provider;
         }
 
+        // Cancels reads and exports when the caller disconnects. Deliberately not passed to
+        // SaveChangesAsync: a write that has started completes even when the caller goes away,
+        // as it always did.
+        private CancellationToken RequestAborted => HttpContext?.RequestAborted ?? CancellationToken.None;
+
         private bool HasView(string viewName)
         {
             return !string.IsNullOrEmpty(viewName) && (qryTpl.HasQueryName(viewName) || db.GetTableType(viewName) != null);
@@ -422,7 +428,7 @@ namespace a2n.DynData
 
         [Route("{viewName}/datatable/export")]
         [HttpPost]
-        public virtual IActionResult ExportDataTable(string viewName, [FromForm] DataTableJSExportRequest req)
+        public virtual async Task<IActionResult> ExportDataTable(string viewName, [FromForm] DataTableJSExportRequest req)
         {
             string format = string.Empty;
             if (string.IsNullOrEmpty(req.format))
@@ -451,16 +457,14 @@ namespace a2n.DynData
             if (qry != null)
             {
                 qry = req.ToQueryable(qry, valueType, metadataArr);
-                byte[] buffer = null;
-                string fileName = string.Empty;
-                string mimeType = string.Empty;
                 format = format.ToLower();
+                DynDataExportResult file;
                 if (db.Handler != null)
-                    db.Handler.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
+                    file = await db.Handler.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
                 else
-                    DefaultExport.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
-                if (buffer != null)
-                    return File(buffer, mimeType, fileName);
+                    file = await DefaultExport.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
+                if (file != null && file.Buffer != null)
+                    return File(file.Buffer, file.MimeType, file.FileName);
                 else
                     return NotFound();
             }
@@ -493,7 +497,7 @@ namespace a2n.DynData
 
         [Route("{viewName}/export")]
         [HttpPost]
-        public virtual IActionResult Export(string viewName, ExportRequest req)
+        public virtual async Task<IActionResult> Export(string viewName, ExportRequest req)
         {
             string format = string.Empty;
             if (string.IsNullOrEmpty(req.format))
@@ -526,16 +530,14 @@ namespace a2n.DynData
                     var asc = req.ascending.HasValue ? req.ascending.Value : true;
                     qry = qry.OrderBy(req.orderBy, asc);
                 }
-                byte[] buffer = null;
-                string fileName = string.Empty;
-                string mimeType = string.Empty;
                 format = format.ToLower();
+                DynDataExportResult file;
                 if (db.Handler != null)
-                    db.Handler.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
+                    file = await db.Handler.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
                 else
-                    DefaultExport.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
-                if (buffer != null)
-                    return File(buffer, mimeType, fileName);
+                    file = await DefaultExport.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
+                if (file != null && file.Buffer != null)
+                    return File(file.Buffer, file.MimeType, file.FileName);
                 else
                     return NotFound();
             }
@@ -580,7 +582,7 @@ namespace a2n.DynData
 
         [Route("{viewName}/read")]
         [HttpPost]
-        public virtual object ReadRecord(string viewName, JToken data)
+        public virtual async Task<object> ReadRecord(string viewName, JToken data)
         {
             if (data == null)
                 return NotFound();
@@ -593,22 +595,22 @@ namespace a2n.DynData
                 return NotFound();
             if (qryTpl.HasQueryName(viewName))
             {
-                return qryTpl.FindByKey(db, provider, viewName, jObj);
+                return await qryTpl.FindByKeyAsync(db, provider, viewName, jObj, RequestAborted);
             }
             else
             {
-                return db.FindByKey(viewName, jObj);
+                return await db.FindByKeyAsync(viewName, jObj, RequestAborted);
             }
         }
 
         [Route("{viewName}/create")]
         [HttpPost]
-        public virtual object[] CreateRecord(string viewName, JToken value)
+        public virtual async Task<object[]> CreateRecord(string viewName, JToken value)
         {
             try
             {
                 var dataArr = db.Create(viewName, value);
-                db.SaveChanges();
+                await db.SaveChangesAsync();
                 return dataArr;
             }
             catch (Exception ex)
@@ -620,12 +622,12 @@ namespace a2n.DynData
 
         [Route("{viewName}/update")]
         [HttpPost]
-        public virtual object[] UpdateRecord(string viewName, JToken value)
+        public virtual async Task<object[]> UpdateRecord(string viewName, JToken value)
         {
             try
             {
-                var results = db.Update(viewName, value);
-                db.SaveChanges();
+                var results = await db.UpdateAsync(viewName, value);
+                await db.SaveChangesAsync();
                 return results;
             }
             catch (Exception ex)
@@ -637,12 +639,12 @@ namespace a2n.DynData
 
         [Route("{viewName}/delete")]
         [HttpPost]
-        public virtual object[] DeleteRecord(string viewName, JToken value)
+        public virtual async Task<object[]> DeleteRecord(string viewName, JToken value)
         {
             try
             {
-                var results = db.Delete(viewName, value);
-                db.SaveChanges();
+                var results = await db.DeleteAsync(viewName, value);
+                await db.SaveChangesAsync();
                 return results;
             }
             catch (Exception ex)
@@ -764,6 +766,11 @@ namespace a2n.DynData
             return true;
         }
 
+        // Cancels reads and exports when the caller disconnects. Deliberately not passed to
+        // SaveChangesAsync: a write that has started completes even when the caller goes away,
+        // as it always did.
+        private CancellationToken RequestAborted => HttpContext?.RequestAborted ?? CancellationToken.None;
+
         private bool HasView(string viewName)
         {
             return !string.IsNullOrEmpty(viewName) && (qryTpl.HasQueryName(viewName) || db.GetTableType(viewName) != null);
@@ -839,7 +846,7 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
-        public virtual IActionResult ExportDataTable(string viewName, [FromForm] DataTableJSExportRequest req)
+        public virtual async Task<IActionResult> ExportDataTable(string viewName, [FromForm] DataTableJSExportRequest req)
         {
             if (!IsAllowed(DynDataAPIMethod.DataTableExport, viewName))
                 return Forbidden();
@@ -873,16 +880,14 @@ namespace a2n.DynData
             {
                 auth.ApplyRequest(this.HttpContext, db, viewName, req);
                 qry = req.ToQueryable(qry, valueType, metadataArr);
-                byte[] buffer = null;
-                string fileName = string.Empty;
-                string mimeType = string.Empty;
                 format = format.ToLower();
+                DynDataExportResult file;
                 if (db.Handler != null)
-                    db.Handler.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
+                    file = await db.Handler.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
                 else
-                    DefaultExport.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
-                if (buffer != null)
-                    return File(buffer, mimeType, fileName);
+                    file = await DefaultExport.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
+                if (file != null && file.Buffer != null)
+                    return File(file.Buffer, file.MimeType, file.FileName);
                 else
                     return NotFound();
             }
@@ -927,7 +932,7 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
-        public virtual IActionResult Export(string viewName, ExportRequest req)
+        public virtual async Task<IActionResult> Export(string viewName, ExportRequest req)
         {
             if (!IsAllowed(DynDataAPIMethod.Export, viewName))
                 return Forbidden();
@@ -964,16 +969,14 @@ namespace a2n.DynData
                     var asc = req.ascending.HasValue ? req.ascending.Value : true;
                     qry = qry.OrderBy(req.orderBy, asc);
                 }
-                byte[] buffer = null;
-                string fileName = string.Empty;
-                string mimeType = string.Empty;
                 format = format.ToLower();
+                DynDataExportResult file;
                 if (db.Handler != null)
-                    db.Handler.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
+                    file = await db.Handler.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
                 else
-                    DefaultExport.OnExport(format, viewName, valueType, metadataArr, qry, out buffer, out mimeType, out fileName);
-                if (buffer != null)
-                    return File(buffer, mimeType, fileName);
+                    file = await DefaultExport.OnExportAsync(format, viewName, valueType, metadataArr, qry, RequestAborted);
+                if (file != null && file.Buffer != null)
+                    return File(file.Buffer, file.MimeType, file.FileName);
                 else
                     return NotFound();
             }
@@ -1033,7 +1036,7 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public virtual IActionResult ReadRecord(string viewName, JToken data)
+        public virtual async Task<IActionResult> ReadRecord(string viewName, JToken data)
         {
             if (!IsAllowed(DynDataAPIMethod.Read, viewName))
                 return Forbidden();
@@ -1051,12 +1054,12 @@ namespace a2n.DynData
                 return NotFound();
             if (qryTpl.HasQueryName(viewName))
             {
-                var obj = qryTpl.FindByKey(db, provider, viewName, jObj);
+                var obj = await qryTpl.FindByKeyAsync(db, provider, viewName, jObj, RequestAborted);
                 return Ok(obj);
             }
             else
             {
-                var obj = db.FindByKey(viewName, jObj);
+                var obj = await db.FindByKeyAsync(viewName, jObj, RequestAborted);
                 return Ok(obj);
             }
         }
@@ -1067,7 +1070,7 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public virtual IActionResult CreateRecord(string viewName, JToken value)
+        public virtual async Task<IActionResult> CreateRecord(string viewName, JToken value)
         {
             if (!IsAllowed(DynDataAPIMethod.Create, viewName))
                 return Forbidden();
@@ -1077,7 +1080,7 @@ namespace a2n.DynData
             try
             {
                 var dataArr = db.Create(viewName, value);
-                db.SaveChanges();
+                await db.SaveChangesAsync();
                 return Ok(dataArr);
             }
             catch (Exception ex)
@@ -1093,7 +1096,7 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
-        public virtual IActionResult UpdateRecord(string viewName, JToken value)
+        public virtual async Task<IActionResult> UpdateRecord(string viewName, JToken value)
         {
             if (!IsAllowed(DynDataAPIMethod.Update, viewName))
                 return Forbidden();
@@ -1102,8 +1105,8 @@ namespace a2n.DynData
 
             try
             {
-                var results = db.Update(viewName, value);
-                db.SaveChanges();
+                var results = await db.UpdateAsync(viewName, value);
+                await db.SaveChangesAsync();
                 return Ok(results);
             }
             catch (Exception ex)
@@ -1119,7 +1122,7 @@ namespace a2n.DynData
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public virtual IActionResult DeleteRecord(string viewName, JToken value)
+        public virtual async Task<IActionResult> DeleteRecord(string viewName, JToken value)
         {
             if (!IsAllowed(DynDataAPIMethod.Delete, viewName))
                 return Forbidden();
@@ -1128,8 +1131,8 @@ namespace a2n.DynData
 
             try
             {
-                var results = db.Delete(viewName, value);
-                db.SaveChanges();
+                var results = await db.DeleteAsync(viewName, value);
+                await db.SaveChangesAsync();
                 return Ok(results);
             }
             catch (Exception ex)
