@@ -27,16 +27,27 @@ namespace a2n.DynData
             return options != null ? options.MaxPageSize : 0;
         }
 
+        // A page size of zero or less is replaced by this default when the page is built
+        // (see ToPagingResult), so that is the value to compare with the limit.
+        private const int DefaultPageSize = 20;
+
         public static int ClampPageSize(IServiceProvider provider, int pageSize)
         {
             var max = GetMaxPageSize(provider);
-            return max > 0 && pageSize > max ? max : pageSize;
+            if (max <= 0)
+                return pageSize;
+            var effective = pageSize > 0 ? pageSize : DefaultPageSize;
+            return effective > max ? max : pageSize;
         }
 
         public static void ClampLength(IServiceProvider provider, DataTableJSRequest req)
         {
             var max = GetMaxPageSize(provider);
-            if (max > 0 && req != null && (req.length == -1 || req.length > max))
+            if (max <= 0 || req == null)
+                return;
+            // -1 asks for every row, any other value of zero or less means the default page size
+            var effective = req.length == -1 ? int.MaxValue : req.length > 0 ? req.length : DefaultPageSize;
+            if (effective > max)
                 req.length = max;
         }
     }
