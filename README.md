@@ -337,6 +337,25 @@ builder.Services.AddDbContext<MyAppDbContext>(options =>
 });
 ```
 
+#### Asynchronous export (optional)
+
+The export endpoints call `OnExportAsync`. A handler that overrides `OnExport`, as above, keeps working as it is. To produce the file without blocking a thread, override `OnExportAsync` instead:
+
+```csharp
+public override async Task<DynDataExportResult> OnExportAsync(string format, string viewName,
+    Type valueType, Metadata[] metadataArr,
+    IQueryable<dynamic> qry, CancellationToken cancellationToken)
+{
+    if (format != "pdf")
+        return await base.OnExportAsync(format, viewName, valueType, metadataArr, qry, cancellationToken);
+
+    byte[] pdf = await MyPdfWriter.RenderAsync(qry, cancellationToken);
+    return new DynDataExportResult(pdf, "application/pdf", $"{viewName}.pdf");
+}
+```
+
+Without a handler, or with a handler that overrides neither method, the built-in CSV and Excel exports read their rows asynchronously.
+
 ### JavaScript Client — DataTables Integration
 
 Render a fully interactive, server-side DataTable with a few lines of JavaScript:

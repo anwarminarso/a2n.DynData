@@ -458,6 +458,34 @@ namespace a2n.DynData
 
         public void Render<TItem>(IQueryable<TItem> query, Type valueType, Metadata[] metadataArr, Stream strm)
         {
+            BeginRender(valueType, metadataArr);
+            foreach (var data in query)
+                CreateRowData(data);
+            EndRender(strm);
+        }
+
+        /// <summary>
+        /// Same output as <see cref="Render{TItem}(IQueryable{TItem}, Type, Metadata[], Stream)"/>, but the
+        /// rows are read asynchronously when the query supports it (EF Core queries do).
+        /// </summary>
+        public async Task RenderAsync<TItem>(IQueryable<TItem> query, Type valueType, Metadata[] metadataArr, Stream strm, CancellationToken cancellationToken = default)
+        {
+            BeginRender(valueType, metadataArr);
+            if (query is IAsyncEnumerable<TItem> asyncQuery)
+            {
+                await foreach (var data in asyncQuery.WithCancellation(cancellationToken))
+                    CreateRowData(data);
+            }
+            else
+            {
+                foreach (var data in query)
+                    CreateRowData(data);
+            }
+            EndRender(strm);
+        }
+
+        private void BeginRender(Type valueType, Metadata[] metadataArr)
+        {
             this.metadataArr = metadataArr;
             string title = valueType.Name.ToHumanReadable();
             doc = XDocument.Parse(dicExcelStrings["xl/worksheets/sheet1.xml"]);
@@ -471,9 +499,10 @@ namespace a2n.DynData
             CreateRowTitle(title, true);
             MergeCell(currentRowNo, 0, metadataArr.Length);
             CreateRowHeader(true);
-            foreach (var data in query)
-                CreateRowData(data);
+        }
 
+        private void EndRender(Stream strm)
+        {
             if (mergeCellsEl.Elements().Count() == 0)
                 mergeCellsEl.RemoveAll();
 
